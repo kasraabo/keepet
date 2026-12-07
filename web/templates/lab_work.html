@@ -1,0 +1,178 @@
+{{define "lab-work-link"}}
+<a class="btn btn-outline compact" href="/lab-work/{{.ID}}">پروندهٔ آزمایش و نمونه‌گیری</a>
+{{end}}
+
+{{define "lab-work-status"}}
+{{if and .LabJourney (eq .Status "delivered")}}در حال انجام آزمایش
+{{else if and .LabJourney (eq .Status "in_progress")}}در حال نمونه‌گیری
+{{else if and .LabJourney (eq .Status "accepted")}}نوبت نمونه‌گیری قطعی
+{{else}}{{status .Status}}{{end}}
+{{end}}
+
+{{define "lab-work-panel"}}
+{{template "header" .}}
+<main class="container page">
+  <h1>{{if .LabWork.Lab}}پنل آزمایشگاه{{else if .LabWork.Sampler}}پنل نمونه‌بردار{{else if .LabWork.Ops}}عملیات آزمایش و نمونه‌گیری{{else}}آزمایش‌های من{{end}}</h1>
+  {{template "notice" .}}
+  <div class="form-actions">
+    {{if .LabWork.Sampler}}<a href="/provider" class="btn btn-outline">زمان‌های کاری و پروفایل</a>{{end}}
+    {{if .LabWork.Ops}}<a href="/ops?service=sampling" class="btn btn-outline">صف عملیات و فیلترها</a>{{end}}
+    {{if .LabWork.Owner}}<a href="/services/sampling" class="btn">درخواست آزمایش جدید</a>{{end}}
+  </div>
+  <div class="booking-list">
+    {{range .Bookings}}
+    <article class="panel spaced">
+      <h2>{{.PetName}} · {{short .ID}}</h2>
+      <p>{{template "lab-work-status" .}}</p>
+      {{with index $.LabFlags .ID}}<p class="alert">{{.}}</p>{{end}}
+      {{if .ExactTime}}<p>نوبت نمونه‌گیری <time data-datetime="{{iso .ExactTime}}">{{iso .ExactTime}}</time></p>{{end}}
+      {{if .LabJourney}}{{template "lab-work-link" .}}{{else}}<a href="/bookings/{{.ID}}">مشاهدهٔ رزرو</a>{{end}}
+    </article>
+    {{else}}<p class="panel">در این بخش سفارشی ثبت نشده است.</p>{{end}}
+  </div>
+</main>
+{{template "footer" .}}
+{{end}}
+
+{{define "lab-work-order"}}
+{{template "header" .}}
+<main class="container page">
+  {{$b := .Booking}}{{$v := .LabWork}}
+  <a href="/lab-work">آزمایش‌ها و نمونه‌گیری</a>
+  <h1>پروندهٔ آزمایش {{.Booking.PetName}}</h1>
+  {{template "notice" .}}
+  <div class="booking-layout">
+    <div>
+      <section class="panel spaced">
+        <h2>{{template "lab-work-status" $b}}</h2>
+        {{if $b.RequestReason}}<p class="alert">{{$b.RequestReason}}</p>{{end}}
+        {{if $v.ReplacementID}}<p><a class="btn" href="/lab-work/{{$v.ReplacementID}}">باز کردن درخواست جایگزین</a></p>{{end}}
+        {{if $b.StageDeadline}}<p>پایان مهلت <time data-datetime="{{iso $b.StageDeadline}}">{{iso $b.StageDeadline}}</time></p>{{end}}
+        <dl class="summary-table">
+          <div><dt>نمونه‌بردار</dt><dd>{{$v.SamplerName}} · {{if $v.SamplerConfirmed}}تأیید کرده{{else}}در انتظار پاسخ{{end}}</dd></div>
+          <div><dt>آزمایشگاه</dt><dd>{{if eq $b.Status "lab_assignment"}}در انتظار تخصیص{{else}}{{$v.LabName}} · {{if $v.LabConfirmed}}تأیید کرده{{else}}در انتظار پاسخ{{end}}{{end}}</dd></div>
+          <div><dt>آزمایش</dt><dd>{{$v.Package}}<ul>{{range .Pricing.Lab.Items}}<li>{{.Name}}</li>{{end}}</ul></dd></div>
+          {{if $b.ExactTime}}<div><dt>ساعت حضور</dt><dd><time data-datetime="{{iso $b.ExactTime}}">{{iso $b.ExactTime}}</time></dd></div>{{end}}
+          {{if $b.AttendanceVerifiedAt}}<div><dt>حضور تأییدشده</dt><dd><time data-datetime="{{iso $b.AttendanceVerifiedAt}}">{{iso $b.AttendanceVerifiedAt}}</time></dd></div>{{end}}
+          {{if $v.Collected}}<div><dt>پایان نمونه‌گیری</dt><dd><time data-datetime="{{iso $v.Collected}}">{{iso $v.Collected}}</time></dd></div>{{end}}
+          {{if $v.Received}}<div><dt>ثبت دریافت آزمایشگاه</dt><dd><time data-datetime="{{iso $v.Received}}">{{iso $v.Received}}</time></dd></div>{{end}}
+          {{if or $v.Owner $v.Ops (and $v.Sampler (eq $b.PaymentStatus "paid") (eq $b.RefundStatus ""))}}
+          <div><dt>نشانی مشتری</dt><dd>{{area $b.Area}} · {{$b.Address}}</dd></div>
+          <div><dt>توضیحات مشتری</dt><dd>{{template "form-archive" (bookingAnswers $b)}}{{if index $b.Answers "_lab_notes"}}<p class="pre-wrap">{{index $b.Answers "_lab_notes"}}</p>{{end}}</dd></div>
+          {{end}}
+          {{if or $v.Ops $v.Lab (and $v.Sampler (eq $b.PaymentStatus "paid") (eq $b.RefundStatus ""))}}
+          <div><dt>نشانی تحویل به آزمایشگاه</dt><dd>{{$v.LabAddress}}</dd></div>
+          {{end}}
+          {{if and $v.CollectionIssue (or $v.Ops $v.Sampler $v.Lab)}}<div><dt>شرح مشکل نمونه‌گیری</dt><dd class="pre-wrap">{{$v.CollectionIssue}}</dd></div>{{end}}
+        </dl>
+        {{if or $v.Owner $v.Ops $v.Lab (and $v.Sampler (eq $b.PaymentStatus "paid") (eq $b.RefundStatus ""))}}<a class="btn btn-outline compact" href="/lab-work/{{$b.ID}}/prescription">دریافت فایل نسخه</a>{{end}}
+      </section>
+      {{if and (eq $b.Status "lab_pending") (or (and $v.Sampler (not $v.SamplerConfirmed)) (and $v.Lab (not $v.LabConfirmed)))}}
+      <section class="panel spaced">
+        <h2>پاسخ به درخواست</h2>
+        <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn" name="action" value="accept">تأیید سفارش</button></form>
+        <form method="post" action="/lab-work/{{$b.ID}}" class="spaced">{{template "csrf" .}}
+          <label>دلیل رد<textarea name="note" maxlength="1500" required></textarea></label>
+          <button class="btn btn-outline" name="action" value="reject">رد سفارش</button>
+        </form>
+      </section>
+      {{end}}
+      {{if and $v.Owner (eq $b.Status "awaiting_payment")}}
+        <section class="panel spaced"><h2>پرداخت و قطعی‌کردن نوبت</h2><p>{{money $b.Amount}} تومان</p><a class="btn" href="/booking/{{$b.ID}}">باز کردن پرداخت آزمایشی</a></section>
+      {{end}}
+      {{if and $v.Owner (not $v.ReplacementID) (has (labCancellable) $b.Status)}}
+        <form class="spaced" method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn btn-outline" name="action" value="cancel">لغو درخواست</button></form>
+      {{end}}
+      {{if and $v.Owner (eq $b.Status "accepted") (eq $b.PaymentStatus "paid") (eq $b.RefundStatus "")}}
+      <details class="panel spaced"><summary>درخواست کنسلی نوبت</summary>
+        <form method="post" action="/bookings/{{$b.ID}}/cancel">{{template "csrf" .}}<label>دلیل کنسلی<input name="reason" maxlength="500"></label><button class="btn btn-outline">ثبت درخواست کنسلی</button></form>
+      </details>
+      {{end}}
+      {{if $v.ArrivalCode}}<section class="panel spaced"><h2>کد حضور آزمایشی</h2><p>پس از رسیدن نمونه‌بردار این کد را به او بدهید.</p><strong dir="ltr" data-arrival-code>{{$v.ArrivalCode}}</strong></section>{{end}}
+      {{if and $v.Sampler (eq $b.PaymentStatus "paid") (eq $b.RefundStatus "")}}
+        {{if eq $b.Status "accepted"}}
+        <section class="panel spaced">
+          <h2>ثبت حضور</h2>
+          <form method="post" action="/bookings/{{$b.ID}}/fulfillment">{{template "csrf" .}}<button class="btn" name="action" value="arrived">{{if $v.HasChallenge}}درخواست مجدد کد{{else}}من رسیدم{{end}}</button></form>
+          {{if $v.HasChallenge}}
+          <form class="spaced" method="post" action="/bookings/{{$b.ID}}/fulfillment">{{template "csrf" .}}<label>کد حضور مشتری<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button class="btn" name="action" value="verify_arrival">تأیید حضور</button></form>
+          {{end}}
+        </section>
+        {{else if eq $b.Status "in_progress"}}
+        <section class="panel spaced"><h2>اتمام نمونه‌گیری</h2>
+          <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}
+            <label>اگر مشکلی پیش آمد شرح آن را وارد کنید<textarea name="note" maxlength="1500"></textarea></label>
+            <button class="btn" name="action" value="collect">اتمام نمونه‌گیری</button>
+          </form>
+        </section>
+        {{end}}
+      {{end}}
+      {{if and $v.Lab (eq $b.PaymentStatus "paid") (eq $b.RefundStatus "")}}
+        {{if eq $b.Status "collected"}}
+        <section class="panel spaced"><h2>تحویل نمونه</h2><form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn" name="action" value="receive">تأیید دریافت و شروع آزمایش</button></form></section>
+        {{else if eq $b.Status "delivered"}}
+        <section class="panel spaced"><h2>انتشار نتیجه</h2>
+          <form method="post" enctype="multipart/form-data" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}
+            <label>متن گزارش<textarea name="note" maxlength="1500" required></textarea></label>
+            <label>تصویر یا PDF نتیجه<input type="file" name="receipt" accept="image/jpeg,image/png,image/webp,application/pdf" required></label>
+            <button class="btn" name="action" value="result">انتشار برای مشتری</button>
+          </form>
+        </section>
+        {{end}}
+      {{end}}
+      {{range $v.Reports}}
+      <section class="panel spaced"><h2>نتیجهٔ آزمایش</h2><p class="pre-wrap">{{.Body}}</p>
+        <a class="btn btn-outline" href="/bookings/{{$b.ID}}/laboratory/{{.ID}}">دریافت {{.Filename}}</a>
+      </section>
+      {{end}}
+      {{if $v.ReviewKind}}
+      <section class="panel spaced">
+        <h2>نظرسنجی {{if eq $v.ReviewKind "sampler_customer"}}مشتری{{else}}نمونه‌بردار{{end}}</h2>
+        {{if $v.Reviewed}}<p>امتیاز و نظر شما ثبت شده است.</p>{{else}}
+        <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}
+          <input type="hidden" name="kind" value="{{$v.ReviewKind}}">
+          <label>امتیاز<select name="rating" required><option value="">انتخاب امتیاز</option><option value="5">۵ · عالی</option><option value="4">۴ · خوب</option><option value="3">۳ · متوسط</option><option value="2">۲ · ضعیف</option><option value="1">۱ · بسیار ضعیف</option></select></label>
+          <label>توضیحات<textarea name="note" maxlength="1500"></textarea></label>
+          <button class="btn" name="action" value="review">ثبت نظر</button>
+        </form>{{end}}
+      </section>
+      {{end}}
+      {{if $v.Ops}}{{template "lab-work-ops" .}}{{end}}
+    </div>
+    <aside class="panel">
+      <h2>تاریخچهٔ سفارش</h2>
+      <ol class="timeline">{{range .Events}}<li><p>{{.Detail}}</p><time data-datetime="{{stamp .At}}">{{stamp .At}}</time></li>{{end}}</ol>
+    </aside>
+  </div>
+</main>
+{{template "footer" .}}
+{{end}}
+
+{{define "lab-work-ops"}}
+{{$b := .Booking}}{{$v := .LabWork}}
+<section class="panel spaced">
+  <h2>پیگیری عملیات</h2>
+  {{if $v.CollectionAlert}}
+  <div class="alert">اتمام نمونه‌گیری تا نیمه‌شب ثبت نشد. {{if $v.CollectionReviewed}}بررسی شد.{{else}}
+    <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn btn-outline compact" name="action" value="review_collection">ثبت بررسی</button></form>{{end}}
+  </div>{{end}}
+  {{if $v.DeliveryAlert}}
+  <div class="alert">پیگیری فوری · تحویل نمونه بیش از سه ساعت طول کشید. {{if $v.DeliveryReviewed}}بررسی شد.{{else}}
+    <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn btn-outline compact" name="action" value="review_delivery">ثبت بررسی</button></form>{{end}}
+  </div>{{end}}
+  {{if and (not $v.ReplacementID) (has (labAssignable) $b.Status)}}
+    {{if $v.Labs}}
+    <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}
+      <label>آزمایشگاه<select name="lab_id" required><option value="">انتخاب کنید</option>{{range $v.Labs}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+      <label>نمونه‌بردار و زمان<select name="slot"><option value="">حفظ نمونه‌بردار و زمان فعلی</option>
+      {{range $v.Slots}}<option value="{{.Choice}}">{{.ProviderName}} · {{jalali .Day}} · {{digits .StartTime}}</option>{{end}}</select></label>
+      <button class="btn" name="action" value="{{if eq $b.Status "lab_assignment"}}assign{{else}}replace{{end}}">ارسال برای تأیید دو طرف</button>
+    </form>
+    {{else}}<p class="alert">آزمایشگاه سازگار با این سفارش و دارای حساب فعال در دسترس نیست.</p>{{end}}
+  {{end}}
+  {{if and $v.Received (not $b.SettlementApprovedAt) (eq $b.RefundStatus "")}}
+  <form method="post" action="/lab-work/{{$b.ID}}">{{template "csrf" .}}<button class="btn btn-outline compact" name="action" value="settle">تأیید تحویل برای تسویه</button></form>
+  {{end}}
+  {{range $v.Reviews}}<div class="spaced"><strong>{{labReviewTitle .Kind}}</strong> · {{digits (printf "%d" .Rating)}} از ۵<p class="pre-wrap">{{.Note}}</p></div>{{end}}
+</section>
+{{end}}
