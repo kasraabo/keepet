@@ -21,7 +21,7 @@ elif name=='git':
  elif a[:2]==['rev-parse','--verify']:print('a'*40)
  elif a==['rev-parse','HEAD']:print('b'*40)
  elif a and a[0]=='show':print('#!/bin/bash\nexit 0')
- elif a and a[0]=='ls-tree':print('migrations/000021_account_notifications.up.sql')
+ elif a and a[0]=='ls-tree':print('migrations/000022_lab_journey.up.sql')
 elif name=='curl':print('ok')
 elif name=='docker':
  if a[:4]==['compose','ps','-q','app']:print('OLD_APP')
@@ -38,7 +38,7 @@ elif name=='docker':
   if mode=='up':sys.exit(43)
  elif 'psql' in a:
   q=a[-1]
-  if 'schema_migrations' in q:print('21:true' if mode=='schema' and (root/'attempted').exists() else ('21:false' if (root/'attempted').exists() else '11:false'))
+  if 'schema_migrations' in q:print('22:true' if mode=='schema' and (root/'attempted').exists() else ('22:false' if (root/'attempted').exists() else '11:false'))
   elif 'to_regclass' in q:print('f')
   elif 'count(*)' in q:print('0')
   else:print('{}')

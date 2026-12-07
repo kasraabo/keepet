@@ -16,7 +16,7 @@ sql() { docker compose exec -T db psql -X -U keepet -d keepet -Atq -v ON_ERROR_S
 state=$(sql "SELECT version::text||':'||dirty::text FROM schema_migrations;")
 [[ "$state" =~ ^([0-9]+):false$ ]] || fail 'migration state is missing, ambiguous or dirty'
 version=${BASH_REMATCH[1]}
-(( version >= 11 && version <= 21 )) || fail 'this updater supports schema versions 11 through 21 only'
+(( version >= 11 && version <= 22 )) || fail 'this updater supports schema versions 11 through 22 only'
 encrypted=$(sql 'SELECT count(*) FROM platform_integrations WHERE secret IS NOT NULL;')
 if [[ $(sql "SELECT to_regclass('public.arrival_challenges') IS NOT NULL;") == t ]]; then
   arrival=$(sql 'SELECT count(*) FROM arrival_challenges;')

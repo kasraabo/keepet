@@ -97,7 +97,7 @@ try:
     run(['docker', 'exec', '-u', '0', app, 'sh', '-c', 'chown keepet:keepet /var/lib/keepet/settings.key; chmod 600 /var/lib/keepet/settings.key'])
     run(['bash', str(ROOT / 'scripts/update-arvan-trial.sh'), str(repo), target])
     health()
-    assert sql("SELECT version::text||':'||dirty::text FROM schema_migrations") == '21:false'
+    assert sql("SELECT version::text||':'||dirty::text FROM schema_migrations") == '22:false'
     backup = next((folder / 'keepet-backups').iterdir())
     sql("SELECT wallet_post('rollback-owner','admin_cash',12345,0,0,'new-after-upgrade',NULL,NULL,'new balance')")
     sql("INSERT INTO tickets(id,user_id,subject,body,email) VALUES('new-rehearsal-ticket','rollback-owner','new ticket','new content preserved','local@example.test')")
@@ -129,7 +129,7 @@ try:
     assert len(fault_dirs) == 1 and (fault_dirs[0] / 'before-rollback.dump').stat().st_size > 0, 'failure must happen after cutover'
     assert not (repo / '.keepet-recovery').exists()
     health()
-    assert sql("SELECT version::text||':'||dirty::text FROM schema_migrations") == '21:false'
+    assert sql("SELECT version::text||':'||dirty::text FROM schema_migrations") == '22:false'
     assert sql("SELECT cash FROM wallets WHERE user_id='rollback-owner'") == '712345'
     run(['bash', str(rollback), str(repo), str(backup), '--restore'])
     recovery = Path((repo / '.keepet-recovery').read_text().strip())
@@ -151,7 +151,7 @@ try:
     # Normal updater must refuse the inactive checkout after a recovery cutover.
     blocked = subprocess.run(['bash', str(ROOT / 'scripts/update-arvan-trial.sh'), str(repo), target], cwd=repo, env=env, stdout=log, stderr=log)
     assert blocked.returncode != 0
-    (folder / 'result.json').write_text(json.dumps({'result':'PASS','upgrade':'11 -> 21','rollback':'21 -> isolated 11','newer_records':'preserved in original database and safety dump','private_key':'matching','corrupt_backup':'rejected before cutover','failed_rollback':'current app safely resumed on untouched database'},indent=2)+'\n')
+    (folder / 'result.json').write_text(json.dumps({'result':'PASS','upgrade':'11 -> 22','rollback':'22 -> isolated 11','newer_records':'preserved in original database and safety dump','private_key':'matching','corrupt_backup':'rejected before cutover','failed_rollback':'current app safely resumed on untouched database'},indent=2)+'\n')
     print('PASS: actual Docker upgrade, checked backup, corrupt-backup rejection, previous-image/database/key rollback, preserved newer data and guarded inactive checkout.')
 finally:
     for recovery_dir in (folder / 'keepet-recoveries').glob('*'):
