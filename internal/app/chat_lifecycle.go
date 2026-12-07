@@ -25,6 +25,10 @@ func (a *App) startChatMaintenance() {
 				if err := a.reconcileRequests(work); err != nil && ctx.Err() == nil {
 					log.Printf("request maintenance: %v", err)
 				}
+				if err := a.reconcileLabJourneys(work); err != nil && ctx.Err() == nil {
+					log.Printf("laboratory maintenance: %v", err)
+				}
+
 				if err := a.reconcileFulfillments(work); err != nil && ctx.Err() == nil {
 					log.Printf("service completion: %v", err)
 				}

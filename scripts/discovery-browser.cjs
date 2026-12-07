@@ -15,7 +15,7 @@ for(const svc of ['vet','grooming','sampling']){
  await selector.selectOption(dog);await owner.locator('#booking-pet-fields h3').filter({hasText:'برفی'}).waitFor();await selector.selectOption('');await owner.locator('#booking-pet-fields [name=pet_name]:visible').waitFor();await selector.selectOption(cat);await owner.locator('#booking-pet-fields h3').filter({hasText:'موچی'}).waitFor();
  if(svc==='vet'){await owner.locator('[name=symptom]').selectOption('other');await owner.locator('[name=duration]').selectOption('today');await owner.locator('[name=consent]').check()}
  else{await owner.locator('[name=area]').selectOption('vanak');await owner.locator('[name=address]').fill('تهران ونک خیابان نمونه پلاک یک');if(svc==='sampling')await owner.locator('[name=sample][value=blood]').check()}
- await owner.getByRole('button',{name:'ادامه',exact:true}).click();if(svc==='sampling'){await owner.getByText('نمونه‌برداری تحت نظارت',{exact:true}).waitFor();if(await owner.locator('.discovery-filters').count())throw Error('sampling picker added unexpectedly')}
+ await owner.getByRole('button',{name:'ادامه',exact:true}).click();if(svc==='sampling'){await owner.getByRole('heading',{name:'بارگذاری نسخهٔ آزمایش',exact:true}).waitFor();if(await owner.locator('.discovery-filters').count())throw Error('sampling picker added unexpectedly')}
  else{await owner.locator('#provider-results').waitFor();if(svc==='vet')vetBooking=url;await owner.locator('[name=provider]').first().check();await owner.getByRole('button',{name:'انتخاب بازه',exact:false}).click();await owner.getByRole('heading',{name:'بازهٔ مناسب شما کدام است؟'}).waitFor()}
 }
 await owner.goto(vetBooking); // Already stage 3; go back to provider selection through the actual form.

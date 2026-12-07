@@ -303,7 +303,7 @@ func (a *App) followupAction(w http.ResponseWriter, r *http.Request) {
 			answers["birth_year"] = year
 		}
 		id := token()
-		_, e = tx.Exec(ctx, "INSERT INTO bookings(id,session_token,owner_id,service,stage,pet_name,species,age,weight,answers,area,address,payment_key,request_flow,time_flow,fulfillment_flow,lab_flow,followup_id) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12,true,true,true,$4='sampling',$13)", id, sess(r).Token, f.OwnerID, f.Service, name, sp, age, weight, mustJSON(answers), src.Area, src.Address, token(), f.ID)
+		_, e = tx.Exec(ctx, "INSERT INTO bookings(id,session_token,owner_id,service,stage,pet_name,species,age,weight,answers,area,address,payment_key,request_flow,time_flow,fulfillment_flow,lab_flow,lab_journey,followup_id) VALUES($1,$2,$3,$4,1,$5,$6,$7,$8,$9,$10,$11,$12,true,true,true,$4='sampling',$4='sampling',$13)", id, sess(r).Token, f.OwnerID, f.Service, name, sp, age, weight, mustJSON(answers), src.Area, src.Address, token(), f.ID)
 		if e == nil {
 			_, e = tx.Exec(ctx, "UPDATE care_followups SET state='started',booking_id=$2,updated_at=now() WHERE id=$1", f.ID, id)
 		}

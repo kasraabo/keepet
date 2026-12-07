@@ -131,7 +131,7 @@ def restore_check(db, restored, folder, binary):
             os.chmod(boot / 'settings.key', 0o600)
         proc, _ = start(binary, restored, boot)
         try:
-            if sql(restored, 'SELECT version::text||\':\'||dirty::text FROM schema_migrations') != '21:false':
+            if sql(restored, 'SELECT version::text||\':\'||dirty::text FROM schema_migrations') != '22:false':
                 raise RuntimeError('restored application migration state differs')
         finally:
             stop(proc)

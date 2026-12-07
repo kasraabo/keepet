@@ -385,6 +385,11 @@ func (a *App) labOrderPage(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "سفارش پیدا نشد", 404)
 		return
 	}
+	if b.LabJourney {
+		redirect(w, r, "/lab-work/"+b.ID)
+		return
+	}
+
 	u := sess(r).User
 	var provider string
 	a.DB.QueryRow(r.Context(), "SELECT COALESCE(user_id,'') FROM providers WHERE id=$1", b.ProviderID).Scan(&provider)
@@ -445,7 +450,7 @@ func (a *App) labOrderAction(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	fail := func(msg string, c int) { tx.Rollback(ctx); a.fail(w, r, msg, c) }
 	b, e := scanBooking(tx.QueryRow(ctx, "SELECT "+bookingColumns+" FROM bookings WHERE id=$1 FOR UPDATE", r.PathValue("id")))
-	if e != nil || b.Service != "sampling" {
+	if e != nil || b.Service != "sampling" || b.LabJourney {
 		fail("سفارش پیدا نشد", 404)
 		return
 	}
@@ -537,7 +542,7 @@ func (a *App) labReportDownload(w http.ResponseWriter, r *http.Request) {
 	var mt, fn string
 	u := sess(r).User
 	ops := contains([]string{"admin", "ops"}, u.Role)
-	e := a.DB.QueryRow(r.Context(), `SELECT l.data,l.mime,l.filename FROM lab_reports l JOIN bookings b ON b.id=l.booking_id LEFT JOIN providers p ON p.id=b.provider_id WHERE l.id=$1 AND b.id=$2 AND l.data IS NOT NULL AND ($3 OR (l.state='published' AND (b.owner_id=$4 OR p.user_id=$4)))`, r.PathValue("report"), r.PathValue("id"), ops, u.ID).Scan(&data, &mt, &fn)
+	e := a.DB.QueryRow(r.Context(), `SELECT l.data,l.mime,l.filename FROM lab_reports l JOIN bookings b ON b.id=l.booking_id LEFT JOIN providers p ON p.id=b.provider_id WHERE l.id=$1 AND b.id=$2 AND l.data IS NOT NULL AND ($3 OR (l.state='published' AND (b.owner_id=$4 OR (NOT b.lab_journey AND p.user_id=$4) OR ($5='laboratory' AND b.lab_journey AND EXISTS(SELECT 1 FROM lab_journeys j JOIN laboratory_members m ON m.lab_id=j.lab_id WHERE j.booking_id=b.id AND m.enabled AND m.user_id=$4)))))`, r.PathValue("report"), r.PathValue("id"), ops, u.ID, u.Role).Scan(&data, &mt, &fn)
 	if e != nil {
 		a.fail(w, r, "فایل نتیجه در دسترس نیست", 404)
 		return

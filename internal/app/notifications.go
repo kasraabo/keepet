@@ -19,7 +19,7 @@ type NotificationPage struct {
 	Before int64
 }
 
-const notificationAccess = "(n.booking_id IS NULL OR b.owner_id=$1 OR EXISTS(SELECT 1 FROM providers p WHERE p.id=b.provider_id AND p.user_id=$1) OR $2 IN ('ops','admin')) AND (n.kind NOT IN ('operations_event','wallet_operations','ticket_operations') OR $2 IN ('ops','admin')) AND (n.kind<>'editorial' OR $2 IN ('admin','content')) AND (n.kind NOT IN ('wallet_entry','wallet_account','bank_account','withdrawal','ticket') OR n.source_user_id=$1)"
+const notificationAccess = "(n.booking_id IS NULL OR b.owner_id=$1 OR EXISTS(SELECT 1 FROM providers p WHERE p.id=b.provider_id AND p.user_id=$1) OR ($2='laboratory' AND b.lab_journey AND EXISTS(SELECT 1 FROM laboratory_members m JOIN lab_journeys j ON j.lab_id=m.lab_id WHERE j.booking_id=b.id AND m.enabled AND m.user_id=$1)) OR $2 IN ('ops','admin')) AND (n.kind NOT IN ('operations_event','wallet_operations','ticket_operations') OR $2 IN ('ops','admin')) AND (n.kind<>'editorial' OR $2 IN ('admin','content')) AND (n.kind NOT IN ('wallet_entry','wallet_account','bank_account','withdrawal','ticket') OR n.source_user_id=$1)"
 
 func (a *App) notificationCount(r *http.Request) int {
 	u := sess(r).User
@@ -39,6 +39,33 @@ func (a *App) notificationsCount(w http.ResponseWriter, r *http.Request) {
 }
 func notificationText(n *Notification, role string) {
 	switch n.Kind {
+	case "lab_journey":
+		n.Title = map[string]string{
+			"lab_submitted":           "درخواست آزمایش و نمونه‌گیری ثبت شد",
+			"lab_assignment":          "درخواست منتظر تعیین آزمایشگاه است",
+			"lab_sampler_confirmed":   "نمونه‌بردار درخواست را تأیید کرد",
+			"lab_lab_confirmed":       "آزمایشگاه درخواست را تأیید کرد",
+			"lab_rejected":            "درخواست رد شد؛ پیگیری جایگزین",
+			"lab_expired":             "مهلت سفارش آزمایش پایان یافت",
+			"lab_replaced":            "برای سفارش آزمایش جایگزین ثبت شد",
+			"lab_payment_ready":       "پرداخت سفارش آزمایش باز شد",
+			"lab_paid":                "پرداخت سفارش آزمایش ثبت شد",
+			"lab_cancelled":           "وضعیت کنسلی سفارش آزمایش تغییر کرد",
+			"lab_response_reminder":   "یادآوری پاسخ به درخواست آزمایش",
+			"lab_visit_reminder":      "یادآوری نوبت نمونه‌گیری",
+			"lab_arrival_requested":   "کد حضور نمونه‌بردار صادر شد",
+			"lab_attendance_verified": "حضور نمونه‌بردار تأیید شد",
+			"lab_collected":           "نمونه‌گیری تمام شد؛ فرم نظرسنجی آماده است",
+			"lab_collect_alert":       "پایان نمونه‌گیری ثبت نشده است",
+			"lab_delivery_alert":      "تحویل نمونه نیاز به پیگیری فوری دارد",
+			"lab_processing":          "نمونه تحویل شد و آزمایش در حال انجام است",
+			"lab_result_ready":        "نتیجهٔ آزمایش آماده است",
+		}[n.Event]
+		if n.Title == "" {
+			n.Title = "وضعیت سفارش آزمایش به‌روز شد"
+		}
+		n.Link = "/lab-work/" + n.BookingID
+		return
 	case "wallet_account":
 		n.Title = "محدودیت کیف پول برداشته شد"
 		if n.Event == "frozen" {

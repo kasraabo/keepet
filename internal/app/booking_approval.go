@@ -231,6 +231,37 @@ func (a *App) submitRequest(w http.ResponseWriter, r *http.Request) {
 		fail("تعرفه تغییر کرده؛ بازه و خدمات را دوباره بررسی کنید", 409)
 		return
 	}
+
+	if b.LabJourney {
+		labs, labErr := a.availableLabQuotes(ctx, b, q.Lab)
+		if labErr != nil || len(labs) == 0 {
+			fail("آزمایشگاه دارای حساب فعال برای این آزمایش موجود نیست.", 409)
+			return
+		}
+		if len(labs) == 1 {
+			q.Total += labs[0].Cost - q.Lab.Cost
+			q.Lab = &labs[0]
+			_, e = tx.Exec(ctx, "UPDATE bookings SET amount=$2,pricing_snapshot=$3,lab_cost=$4 WHERE id=$1", b.ID, q.Total, mustJSON(q), q.Lab.Cost)
+			if e == nil {
+				e = labSubmitLocked(ctx, tx, b, q, policy, b.OwnerID)
+			}
+		} else {
+			_, e = tx.Exec(ctx, "UPDATE bookings SET status='lab_assignment' WHERE id=$1", b.ID)
+			if e == nil {
+				e = labProgress(ctx, tx, b, labParticipants{}, b.OwnerID, "lab_assignment", "درخواست ثبت شد. اپراتور آزمایشگاه را مشخص می‌کند.", true)
+			}
+		}
+		if e == nil {
+			e = tx.Commit(ctx)
+		}
+		if e != nil {
+			fail("ثبت درخواست انجام نشد. زمان یا آزمایشگاه را دوباره بررسی کنید.", 409)
+			return
+		}
+		redirect(w, r, "/lab-work/"+b.ID)
+		return
+	}
+
 	state := "pending_provider"
 	minutes := 0
 	var config map[string]int
@@ -273,6 +304,12 @@ func (a *App) requestAction(w http.ResponseWriter, r *http.Request) {
 		fail("درخواست پیدا نشد", 404)
 		return
 	}
+	if b.LabJourney {
+		tx.Rollback(ctx)
+		redirect(w, r, "/lab-work/"+b.ID)
+		return
+	}
+
 	actor := sess(r).User
 	var providerUser string
 	tx.QueryRow(ctx, "SELECT COALESCE(user_id,'') FROM providers WHERE id=$1", b.ProviderID).Scan(&providerUser)
@@ -415,7 +452,7 @@ func (a *App) requestAction(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, noticeURL(home, "وضعیت درخواست ثبت شد."))
 }
 func (a *App) reconcileRequests(ctx context.Context) error {
-	rows, e := a.DB.Query(ctx, `SELECT id FROM bookings WHERE request_flow AND status IN ('pending_ops','pending_provider','awaiting_payment') AND (stage_deadline<=now() OR (status='pending_provider' AND extract(epoch FROM now()-provider_requested_at)>=60*(approval_policy->>'reminder_minutes')::integer AND NOT EXISTS(SELECT 1 FROM outbox o WHERE o.dedup_key='request-reminder:'||bookings.id||':'||floor(extract(epoch FROM now()-provider_requested_at)/60/(approval_policy->>'reminder_minutes')::integer)::integer::text))) ORDER BY stage_deadline LIMIT 200`)
+	rows, e := a.DB.Query(ctx, `SELECT id FROM bookings WHERE request_flow AND NOT lab_journey AND status IN ('pending_ops','pending_provider','awaiting_payment') AND (stage_deadline<=now() OR (status='pending_provider' AND extract(epoch FROM now()-provider_requested_at)>=60*(approval_policy->>'reminder_minutes')::integer AND NOT EXISTS(SELECT 1 FROM outbox o WHERE o.dedup_key='request-reminder:'||bookings.id||':'||floor(extract(epoch FROM now()-provider_requested_at)/60/(approval_policy->>'reminder_minutes')::integer)::integer::text))) ORDER BY stage_deadline LIMIT 200`)
 	if e != nil {
 		return e
 	}

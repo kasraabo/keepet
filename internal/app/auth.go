@@ -241,6 +241,9 @@ func (a *App) verifyOTP(w http.ResponseWriter, r *http.Request) {
 		if u.Role == "content" {
 			next = "/content"
 		}
+		if u.Role == "laboratory" {
+			next = "/lab-work"
+		}
 		if u.Role == "provider" {
 			next = "/provider"
 		}
