@@ -26,7 +26,7 @@ func (a *App) createBooking(w http.ResponseWriter, r *http.Request) {
 	if sess(r).User != nil {
 		owner = sess(r).User.ID
 	}
-	_, err := a.DB.Exec(r.Context(), "INSERT INTO bookings(id,session_token,owner_id,service,payment_key,request_flow,time_flow,fulfillment_flow,lab_flow,answers,items,sample,area) VALUES($1,$2,NULLIF($3,''),$4,$5,true,true,true,$4='sampling',$6,$7,$8,$9)", id, sess(r).Token, owner, svc.ID, token(), mustJSON(answers), items, sample, area)
+	_, err := a.DB.Exec(r.Context(), "INSERT INTO bookings(id,session_token,owner_id,service,payment_key,request_flow,time_flow,fulfillment_flow,lab_flow,lab_journey,answers,items,sample,area) VALUES($1,$2,NULLIF($3,''),$4,$5,true,true,true,$4='sampling',$4='sampling',$6,$7,$8,$9)", id, sess(r).Token, owner, svc.ID, token(), mustJSON(answers), items, sample, area)
 	if err != nil {
 		a.fail(w, r, "ایجاد درخواست انجام نشد", 500)
 		return
@@ -165,7 +165,7 @@ func (a *App) bookingPage(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/bookings/"+b.ID)
 		return
 	}
-	if b.Stage == 4 && sess(r).User == nil {
+	if (b.Stage == 4 || b.LabJourney) && sess(r).User == nil {
 		redirect(w, r, "/login?next=/booking/"+b.ID)
 		return
 	}
@@ -184,6 +184,9 @@ func (a *App) bookingStep(w http.ResponseWriter, r *http.Request) {
 	b, err := a.getBooking(r)
 	if err != nil || !owned(r, b) || b.Status != "draft" {
 		a.fail(w, r, "درخواست قابل ویرایش نیست", 404)
+		return
+	}
+	if b.LabJourney && !a.auth(w, r) {
 		return
 	}
 	step, _ := strconv.Atoi(r.FormValue("step"))
@@ -269,6 +272,14 @@ func (a *App) bookingStep(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		b.Answers = answers
+		if b.LabJourney {
+			note := strings.TrimSpace(r.FormValue("lab_notes"))
+			if len(note) > 6000 {
+				bad("توضیحات کوتاه‌تر وارد کنید.")
+				return
+			}
+			b.Answers["_lab_notes"] = note
+		}
 		b.Answers["birth_year"] = petAnswers["birth_year"]
 		b.Answers["_pet_id"] = selectedPet
 		b.Answers["_questions"] = string(mustJSON(f.Questions))
@@ -318,6 +329,10 @@ func (a *App) bookingStep(w http.ResponseWriter, r *http.Request) {
 			err = tx.Commit(r.Context())
 		}
 	case 2:
+		if b.LabJourney {
+			a.saveLabPrescription(w, r, b)
+			return
+		}
 		if b.Service == "sampling" {
 			b.ProviderID = ""
 		} else {
@@ -542,6 +557,14 @@ func (a *App) pay(w http.ResponseWriter, r *http.Request) {
 			return "پرداخت آزمایشی ثبت شد؛ درخواست در صف هماهنگی عملیات است."
 		}())
 	}
+	if err == nil && b.LabJourney {
+		var people labParticipants
+		people, err = labPeople(ctx, tx, b)
+		if err == nil {
+			err = labProgress(ctx, tx, b, people, b.OwnerID, "lab_paid", "پرداخت آزمایشی ثبت شد. نوبت نمونه‌گیری قطعی است.", true)
+		}
+	}
+
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -586,6 +609,11 @@ func (a *App) detail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "رزرو پیدا نشد", 404)
 		return
 	}
+	if b.LabJourney {
+		redirect(w, r, "/lab-work/"+b.ID)
+		return
+	}
+
 	p := a.page(r, "جزئیات رزرو")
 	p.Form = a.form(r.Context(), "service-review", nil)
 	p.Booking = &b
@@ -649,6 +677,14 @@ func (a *App) cancel(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = addEvent(ctx, tx, b.ID, sess(r).User.ID, "cancel_requested", "درخواست کنسلی ثبت شد؛ مبلغ قابل بازگشت: "+money(amount)+" تومان")
 	}
+	if err == nil && b.LabJourney {
+		people, lookupErr := labPeople(ctx, tx, b)
+		err = lookupErr
+		if err == nil {
+			err = labProgress(ctx, tx, b, people, b.OwnerID, "lab_cancelled", "درخواست کنسلی ثبت شد و نوبت از صف انجام خارج شد.", true)
+		}
+	}
+
 	if err == nil {
 		err = tx.Commit(ctx)
 	}

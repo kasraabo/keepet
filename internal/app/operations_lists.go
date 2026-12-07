@@ -17,7 +17,7 @@ type OperationsView struct {
 }
 
 var errOperationsFilters = errors.New("جست‌وجو یا فیلتر عملیات معتبر نیست")
-var opsStatuses = []string{"pending_ops", "pending_provider", "awaiting_payment", "paid", "confirmed", "assigned", "accepted", "in_progress", "awaiting_customer", "awaiting_report", "collected", "delivery_pending", "delivered", "result_ready", "completed", "cancel_requested", "cancelled", "replacement_pending", "request_expired", "request_rejected", "request_cancelled"}
+var opsStatuses = []string{"lab_assignment", "lab_pending", "pending_ops", "pending_provider", "awaiting_payment", "paid", "confirmed", "assigned", "accepted", "in_progress", "awaiting_customer", "awaiting_report", "collected", "delivery_pending", "delivered", "result_ready", "completed", "cancel_requested", "cancelled", "replacement_pending", "request_expired", "request_rejected", "request_cancelled"}
 
 func opsPager(r *http.Request, key, anchor string, total int) OpsPager {
 	page, _ := strconv.Atoi(r.URL.Query().Get(key))
@@ -65,7 +65,7 @@ func (a *App) loadOperations(r *http.Request, p *Page) error {
 		return e
 	}
 	v.Bookings = opsPager(r, "page", "queue", total)
-	order := `CASE WHEN status='pending_ops' THEN 0 WHEN status IN ('cancel_requested','replacement_pending','delivery_pending') THEN 1 WHEN status IN ('paid','confirmed') THEN 2 ELSE 3 END,created_at DESC,id DESC`
+	order := `CASE WHEN EXISTS(SELECT 1 FROM lab_journeys j WHERE j.booking_id=bookings.id AND ((j.collection_alert_at IS NOT NULL AND j.collection_reviewed_at IS NULL) OR (j.delivery_alert_at IS NOT NULL AND j.delivery_reviewed_at IS NULL))) THEN -2 WHEN lab_journey AND (status='lab_assignment' OR (status IN ('request_expired','request_rejected') AND EXISTS(SELECT 1 FROM lab_journeys j WHERE j.booking_id=bookings.id AND j.replacement_booking_id IS NULL))) THEN -1 WHEN status='pending_ops' THEN 0 WHEN status IN ('cancel_requested','replacement_pending','delivery_pending') THEN 1 WHEN status IN ('paid','confirmed') THEN 2 ELSE 3 END,created_at DESC,id DESC`
 	if v.Sort == "newest" {
 		order = "created_at DESC,id DESC"
 	}
@@ -88,6 +88,9 @@ func (a *App) loadOperations(r *http.Request, p *Page) error {
 	e = rows.Err()
 	rows.Close()
 	if e != nil {
+		return e
+	}
+	if e = a.loadLabFlags(ctx, p); e != nil {
 		return e
 	}
 	where = `($1='' OR service=$1) AND ($2='' OR status=$2) AND ($3='%%' OR name ILIKE $3 OR id ILIKE $3 OR EXISTS(SELECT 1 FROM users u WHERE u.id=applications.user_id AND (u.phone ILIKE $3 OR u.name ILIKE $3)))`

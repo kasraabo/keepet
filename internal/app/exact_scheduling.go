@@ -51,7 +51,7 @@ func (a *App) exactSlots(ctx context.Context, b Booking) ([]Slot, error) {
 	if minutes < 5 || minutes > 1440 {
 		return nil, fmt.Errorf("مدت خدمت معتبر نیست")
 	}
-	rows, e := a.DB.Query(ctx, `SELECT a.id,a.provider_id,p.name,a.day::text,t::timestamptz,t::timestamptz+$6::integer*interval '1 minute',a.capacity,COALESCE(p.sampling_rate,0) FROM availability a JOIN providers p ON p.id=a.provider_id CROSS JOIN LATERAL generate_series((a.day+a.start_time) AT TIME ZONE 'Asia/Tehran',((a.day+a.end_time) AT TIME ZONE 'Asia/Tehran')-$6::integer*interval '1 minute',interval '15 minutes') t WHERE p.active AND p.verified AND p.service=$1 AND $2=ANY(p.species) AND ($1='vet' OR $3=ANY(p.areas)) AND ($4='' OR p.id=$4) AND a.day>=(now() AT TIME ZONE 'Asia/Tehran')::date AND a.day<=(now() AT TIME ZONE 'Asia/Tehran')::date+90 AND booking_time_available(p.id,a.id,t,$6,$5) ORDER BY t,p.id,(a.id=$7) DESC,a.id LIMIT 10000`, b.Service, b.Species, b.Area, b.ProviderID, b.ID, minutes, b.AvailabilityID)
+	rows, e := a.DB.Query(ctx, `SELECT a.id,a.provider_id,p.name,a.day::text,t::timestamptz,t::timestamptz+$6::integer*interval '1 minute',a.capacity,COALESCE(p.sampling_rate,0) FROM availability a JOIN providers p ON p.id=a.provider_id CROSS JOIN LATERAL generate_series((a.day+a.start_time) AT TIME ZONE 'Asia/Tehran',((a.day+a.end_time) AT TIME ZONE 'Asia/Tehran')-$6::integer*interval '1 minute',interval '15 minutes') t WHERE p.active AND p.verified AND p.service=$1 AND $2=ANY(p.species) AND ($1='vet' OR $3=ANY(p.areas)) AND ($4='' OR p.id=$4) AND a.day>=(now() AT TIME ZONE 'Asia/Tehran')::date AND a.day<=(now() AT TIME ZONE 'Asia/Tehran')::date+90 AND (NOT $8 OR (t > now()+interval '30 minutes' AND EXISTS(SELECT 1 FROM users u WHERE u.id=p.user_id AND u.role='provider'))) AND booking_time_available(p.id,a.id,t,$6,$5) ORDER BY t,p.id,(a.id=$7) DESC,a.id LIMIT 10000`, b.Service, b.Species, b.Area, b.ProviderID, b.ID, minutes, b.AvailabilityID, b.LabJourney)
 	if e != nil {
 		return nil, e
 	}
@@ -205,7 +205,7 @@ func (a *App) exactBookingStep(w http.ResponseWriter, r *http.Request, b Booking
 		return
 	}
 	var selectedProvider string
-	err = a.DB.QueryRow(r.Context(), `SELECT p.id FROM availability a JOIN providers p ON p.id=a.provider_id WHERE a.id=$1 AND p.active AND p.verified AND p.service=$2 AND $3=ANY(p.species) AND ($2='vet' OR $4=ANY(p.areas)) AND ($5='' OR p.id=$5) AND a.day<=(now() AT TIME ZONE 'Asia/Tehran')::date+90 AND mod(extract(epoch FROM ($6::timestamptz-((a.day+a.start_time) AT TIME ZONE 'Asia/Tehran'))),900)=0 AND booking_time_available(p.id,a.id,$6,$7,$8)`, parts[0], b.Service, b.Species, b.Area, b.ProviderID, chosen, quoteBefore.Minutes, b.ID).Scan(&selectedProvider)
+	err = a.DB.QueryRow(r.Context(), `SELECT p.id FROM availability a JOIN providers p ON p.id=a.provider_id WHERE a.id=$1 AND p.active AND p.verified AND p.service=$2 AND $3=ANY(p.species) AND ($2='vet' OR $4=ANY(p.areas)) AND ($5='' OR p.id=$5) AND a.day<=(now() AT TIME ZONE 'Asia/Tehran')::date+90 AND mod(extract(epoch FROM ($6::timestamptz-((a.day+a.start_time) AT TIME ZONE 'Asia/Tehran'))),900)=0 AND (NOT $9 OR ($6::timestamptz > now()+interval '30 minutes' AND EXISTS(SELECT 1 FROM users u WHERE u.id=p.user_id AND u.role='provider'))) AND booking_time_available(p.id,a.id,$6,$7,$8)`, parts[0], b.Service, b.Species, b.Area, b.ProviderID, chosen, quoteBefore.Minutes, b.ID, b.LabJourney).Scan(&selectedProvider)
 	if err != nil {
 		a.fail(w, r, "این ساعت دیگر آزاد نیست؛ روز و ساعت دیگری انتخاب کنید", 409)
 		return

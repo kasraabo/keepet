@@ -117,6 +117,11 @@ func (a *App) fulfillmentPage(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "صفحهٔ خدمت پیدا نشد", 404)
 		return
 	}
+	if b.LabJourney {
+		redirect(w, r, "/lab-work/"+b.ID)
+		return
+	}
+
 	u := sess(r).User
 	var provider string
 	a.DB.QueryRow(r.Context(), "SELECT COALESCE(user_id,'') FROM providers WHERE id=$1", b.ProviderID).Scan(&provider)
@@ -224,6 +229,11 @@ func (a *App) fulfillmentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := r.FormValue("action")
+	if b.LabJourney && !contains([]string{"arrived", "verify_arrival"}, action) {
+		fail("این اقدام در پنل آزمایش و نمونه‌گیری انجام می‌شود.", 409)
+		return
+	}
+
 	detail, event := "", action
 	switch action {
 	case "arrived":
@@ -284,7 +294,7 @@ func (a *App) fulfillmentAction(w http.ResponseWriter, r *http.Request) {
 		}
 		_, e = tx.Exec(ctx, `INSERT INTO arrival_challenges(booking_id,challenge_id,code_hash,code_cipher,expires_at,max_attempts,hour_started_at,send_count) VALUES($1,$2,$3,$4,now()+$5*interval '1 minute',$6,$7,$8) ON CONFLICT(booking_id) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,code_hash=EXCLUDED.code_hash,code_cipher=EXCLUDED.code_cipher,expires_at=EXCLUDED.expires_at,max_attempts=EXCLUDED.max_attempts,attempts=0,consumed_at=NULL,last_sent_at=now(),hour_started_at=EXCLUDED.hour_started_at,send_count=EXCLUDED.send_count`, b.ID, challenge, hash(b.ID+challenge+code), sealed, s.Minutes, s.Attempts, hour, count+1)
 		if e == nil {
-			_, e = tx.Exec(ctx, "INSERT INTO outbox(booking_id,user_id,kind,payload,dedup_key,status) VALUES($1,$2,'arrival_code',$3,$4,'local')", b.ID, b.OwnerID, mustJSON(map[string]string{"challenge": challenge, "delivery": "not_sent"}), "arrival:"+challenge)
+			_, e = tx.Exec(ctx, "INSERT INTO outbox(booking_id,user_id,kind,payload,dedup_key,status) VALUES($1,$2,'arrival_code',$3,$4,'local')", b.ID, b.OwnerID, mustJSON(map[string]string{"challenge": challenge, "channel": "sms", "delivery": "not_sent"}), "arrival:"+challenge)
 		}
 		detail = "متخصص اعلام رسیدن کرد؛ کد حضور در حساب مشتری ایجاد شد. حضور هنوز تأیید نشده است."
 		event = "arrival_requested"
@@ -484,13 +494,25 @@ func (a *App) fulfillmentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e == nil {
-		e = fulfillmentEvent(ctx, tx, b, actor.ID, event, detail)
+		if b.LabJourney {
+			var people labParticipants
+			people, e = labPeople(ctx, tx, b)
+			if e == nil {
+				e = labProgress(ctx, tx, b, people, actor.ID, "lab_"+event, detail, event != "arrival_requested")
+			}
+		} else {
+			e = fulfillmentEvent(ctx, tx, b, actor.ID, event, detail)
+		}
 	}
 	if e == nil {
 		e = tx.Commit(ctx)
 	}
 	if e != nil {
 		fail("ثبت مرحله انجام نشد؛ وضعیت سفارش را دوباره بررسی کنید", 409)
+		return
+	}
+	if b.LabJourney {
+		redirect(w, r, noticeURL("/lab-work/"+b.ID, "وضعیت خدمت ثبت شد."))
 		return
 	}
 	redirect(w, r, noticeURL("/bookings/"+b.ID+"/fulfillment", "وضعیت خدمت ثبت شد."))

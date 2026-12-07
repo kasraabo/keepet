@@ -121,7 +121,7 @@ func TestReleaseUpgradeFromVersion11(t *testing.T) {
 		q    string
 		want int64
 	}{
-		{"SELECT version FROM schema_migrations WHERE NOT dirty", 21},
+		{"SELECT version FROM schema_migrations WHERE NOT dirty", 22},
 		{"SELECT count(*) FROM users WHERE id='upgrade-owner' AND name='نام تاریخی مشتری' AND role='owner'", 1},
 		{"SELECT count(*) FROM bookings WHERE id='upgrade-booking' AND NOT request_flow AND NOT time_flow AND NOT fulfillment_flow AND status='completed' AND payment_status='paid' AND prescription='تجویز تاریخی محفوظ'", 1},
 		{"SELECT count(*) FROM pets WHERE id='upgrade-pet' AND name='پت تاریخی'", 1},

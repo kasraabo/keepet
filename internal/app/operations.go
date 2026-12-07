@@ -160,6 +160,14 @@ func (a *App) opsAction(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = addEvent(ctx, tx, b.ID, sess(r).User.ID, event, detail)
 	}
+	if err == nil && b.LabJourney && (action == "refund" || action == "platform_cancel") {
+		var people labParticipants
+		people, err = labPeople(ctx, tx, b)
+		if err == nil {
+			err = labProgress(ctx, tx, b, people, sess(r).User.ID, "lab_cancelled", detail, true)
+		}
+	}
+
 	if err == nil {
 		err = tx.Commit(ctx)
 	}
@@ -224,7 +232,7 @@ func (a *App) providerPanel(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, "بازه‌ها بارگذاری نشدند", 500)
 			return
 		}
-		p.Bookings, err = a.bookings(r.Context(), "provider_id=$1 AND status IN ('pending_provider','awaiting_payment','assigned','accepted','in_progress','awaiting_customer','delivery_pending','awaiting_report','collected','delivered','completed','result_ready')", providerID)
+		p.Bookings, err = a.bookings(r.Context(), "provider_id=$1 AND NOT lab_journey AND status IN ('pending_provider','awaiting_payment','assigned','accepted','in_progress','awaiting_customer','delivery_pending','awaiting_report','collected','delivered','completed','result_ready')", providerID)
 		if err != nil {
 			a.fail(w, r, "سفارش‌ها بارگذاری نشدند؛ صفحه را تازه کنید", 500)
 			return
