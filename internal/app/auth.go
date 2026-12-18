@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"math/big"
 	"net/http"
@@ -27,6 +28,7 @@ func safeNext(s string) string {
 }
 func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 	p := a.page(r, "ورود به کیپت")
+	p.TurnstileSiteKey = os.Getenv("TURNSTILE_SITE_KEY")
 	p.Next = safeNext(r.URL.Query().Get("next"))
 	p.AuthIntent = "owner"
 	p.GoogleReady = googleConfigured()
@@ -39,11 +41,27 @@ func (a *App) loginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	a.renderAuth(w, r, "login", p)
 }
+
+func (a *App) requestProviderOTP(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		a.fail(w, r, "فرم درخواست معتبر نیست", 400)
+		return
+	}
+
+	// Provider intent is enforced by the route, not trusted from the client.
+	r.Form.Set("intent", "provider")
+
+	a.requestOTP(w, r)
+}
+
 func (a *App) requestOTP(w http.ResponseWriter, r *http.Request) {
 	p := a.page(r, "کد ورود")
 	p.Next = safeNext(r.FormValue("next"))
 	p.ReferralCode = normalizeReferralCode(r.FormValue("referral_code"))
 	p.AuthIntent = authIntent(r.FormValue("intent"), p.Next)
+
+	p.TurnstileSiteKey = os.Getenv("TURNSTILE_SITE_KEY")
+
 	p.GoogleReady = googleConfigured()
 	p.GoogleAttempt = r.FormValue("google_attempt")
 	if p.GoogleAttempt != "" {
@@ -55,6 +73,20 @@ func (a *App) requestOTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Next, p.AuthIntent, p.ReferralCode = next, intent, ref
 	}
+
+	if p.AuthIntent == "provider" {
+		if err := verifyTurnstile(
+			r.Context(),
+			a.TurnstileHTTP,
+			r.FormValue("cf-turnstile-response"),
+		); err != nil {
+			p.Error = "تأیید امنیتی ناموفق بود. لطفاً دوباره تلاش کنید."
+			p.GoogleReady = googleConfigured()
+			a.renderAuth(w, r, "login", p)
+			return
+		}
+	}
+
 	policy := a.otpPolicy(r.Context())
 	phone := normalize(r.FormValue("phone"))
 	if !phoneRE.MatchString(phone) {
@@ -284,12 +316,16 @@ func authIntent(intent, next string) string {
 func (a *App) providerLogin(w http.ResponseWriter, r *http.Request) {
 	p := a.page(r, "ورود متخصصان کیپت")
 	p.AuthIntent = "provider"
+	p.TurnstileSiteKey = os.Getenv("TURNSTILE_SITE_KEY")
 	p.Next = safeNext(r.URL.Query().Get("next"))
 	if p.Next == "/dashboard" {
 		p.Next = "/provider"
 	}
 	p.GoogleReady = googleConfigured()
 	p.ReferralCode = normalizeReferralCode(r.URL.Query().Get("ref"))
+
+	log.Printf("providerLogin: Turnstile site key present = %t", p.TurnstileSiteKey != "")
+
 	a.renderAuth(w, r, "login", p)
 }
 

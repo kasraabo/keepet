@@ -136,11 +136,12 @@ type Page struct {
 	Editorial *EditorialPage
 	SEORich   *BusinessData
 
-	AuthIntent    string
-	AuthNew       bool
-	GoogleReady   bool
-	GoogleEmail   string
-	GoogleAttempt string
+	AuthIntent       string
+	AuthNew          bool
+	GoogleReady      bool
+	TurnstileSiteKey string
+	GoogleEmail      string
+	GoogleAttempt    string
 
 	Care *FollowupPage
 

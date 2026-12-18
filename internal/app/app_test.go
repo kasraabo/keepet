@@ -68,7 +68,13 @@ func (b *browser) get(path string) (string, int) {
 		b.t.Fatal(err)
 	}
 	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
+	// data, _ := io.ReadAll(res.Body)
+	// return string(data), res.StatusCode
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		b.t.Fatal("failed to read response body:", err)
+	}
+
 	return string(data), res.StatusCode
 }
 func (b *browser) post(path string, v url.Values) (string, int) {
@@ -84,7 +90,13 @@ func (b *browser) post(path string, v url.Values) (string, int) {
 		b.t.Fatal(err)
 	}
 	defer res.Body.Close()
-	data, _ := io.ReadAll(res.Body)
+	// data, _ := io.ReadAll(res.Body)
+	// return string(data), res.StatusCode
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		b.t.Fatal("failed to read response body:", err)
+	}
+
 	return string(data), res.StatusCode
 }
 func field(body, name string) string {
@@ -140,8 +152,17 @@ func TestIntegration(t *testing.T) {
 	}
 	defer a.Close()
 	ctx := context.Background()
+	// var dbname string
+	// a.DB.QueryRow(ctx, "SELECT current_database()").Scan(&dbname)
 	var dbname string
-	a.DB.QueryRow(ctx, "SELECT current_database()").Scan(&dbname)
+
+	if err := a.DB.QueryRow(
+		ctx,
+		"SELECT current_database()",
+	).Scan(&dbname); err != nil {
+		t.Fatal("failed to identify test database:", err)
+	}
+
 	if !strings.HasSuffix(dbname, "_test") {
 		t.Fatal("refusing to reset a database not suffixed _test")
 	}
@@ -154,6 +175,132 @@ func TestIntegration(t *testing.T) {
 	}
 	s := httptest.NewServer(a.Handler())
 	defer s.Close()
+
+	// Provider OTP requests must pass CAPTCHA before creating an OTP challenge.
+	t.Run("provider OTP requires CAPTCHA", func(t *testing.T) {
+		t.Setenv("TURNSTILE_SECRET_KEY", "test-secret")
+
+		// Simulate Cloudflare rejecting CAPTCHA tokens.
+		a.TurnstileHTTP = &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(`{"success":false}`)),
+					Header:     make(http.Header),
+				}, nil
+			}),
+		}
+
+		challengeCount := func() int {
+			t.Helper()
+
+			var count int
+			if err := a.DB.QueryRow(
+				ctx,
+				"SELECT count(*) FROM otp_challenges",
+			).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+
+			return count
+		}
+
+		testCases := []struct {
+			name   string
+			token  string
+			intent string
+		}{
+			{
+				name: "missing CAPTCHA token",
+			},
+			{
+				name:  "invalid CAPTCHA token",
+				token: "invalid-token",
+			},
+			{
+				name:   "client cannot bypass CAPTCHA with owner intent",
+				token:  "invalid-token",
+				intent: "owner",
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				before := challengeCount()
+				b := newBrowser(t, s)
+
+				form := url.Values{
+					"phone": {"09121111120"},
+					"next":  {"/provider"},
+				}
+
+				if tc.token != "" {
+					form.Set("cf-turnstile-response", tc.token)
+				}
+				if tc.intent != "" {
+					form.Set("intent", tc.intent)
+				}
+
+				body, code := b.post("/provider/auth/request", form)
+
+				if code != http.StatusOK {
+					t.Fatalf("expected CAPTCHA rejection page, got status %d", code)
+				}
+
+				if strings.Contains(body, "data-dev-code") {
+					t.Fatal("OTP was issued despite CAPTCHA rejection")
+				}
+
+				if after := challengeCount(); after != before {
+					t.Fatalf(
+						"OTP challenges changed after CAPTCHA rejection: before=%d after=%d",
+						before,
+						after,
+					)
+				}
+			})
+		}
+	})
+
+	t.Run("owner OTP does not require CAPTCHA", func(t *testing.T) {
+		before := func() int {
+			var count int
+			if err := a.DB.QueryRow(
+				ctx,
+				"SELECT count(*) FROM otp_challenges",
+			).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			return count
+		}()
+
+		b := newBrowser(t, s)
+		body, code := b.post("/auth/request", url.Values{
+			"phone": {"09121111123"},
+			"next":  {"/dashboard"},
+		})
+
+		if code != http.StatusOK {
+			t.Fatalf("owner OTP request returned status %d", code)
+		}
+
+		if !strings.Contains(body, "data-dev-code") {
+			t.Fatal("owner OTP request failed without CAPTCHA")
+		}
+
+		var after int
+		if err := a.DB.QueryRow(
+			ctx,
+			"SELECT count(*) FROM otp_challenges",
+		).Scan(&after); err != nil {
+			t.Fatal(err)
+		}
+
+		if after != before+1 {
+			t.Fatalf("expected one OTP challenge to be created: before=%d after=%d", before, after)
+		}
+	})
+
 	owner := newBrowser(t, s)
 	owner.login("09121111111")
 	ops := newBrowser(t, s)

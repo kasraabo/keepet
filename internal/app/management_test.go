@@ -51,6 +51,59 @@ func TestManagement(t *testing.T) {
 	admin.login("09120000005")
 	owner := newBrowser(t, srv)
 	owner.login("09129999999")
+
+	t.Run("admin SQL query console authorization and validation", func(t *testing.T) {
+		// Admin can open the query console.
+		if _, c := admin.get("/management/query"); c != 200 {
+			t.Fatalf("admin query page status %d", c)
+		}
+
+		// Owner cannot access the query console.
+		if _, c := owner.get("/management/query"); c != 403 {
+			t.Fatalf("owner query page access status %d", c)
+		}
+
+		// Owner cannot execute SQL.
+		ownerValues := url.Values{
+			"query": {"SELECT 1"},
+		}
+		ownerValues.Set("csrf", owner.csrf)
+
+		if _, c := owner.post("/management/query", ownerValues); c != 403 {
+			t.Fatalf("owner SQL execution status %d", c)
+		}
+
+		// Unsafe queries must be rejected.
+		unsafeQueries := []string{
+			"UPDATE users SET name='x'",
+			"DELETE FROM users",
+			"SELECT 1; SELECT 2",
+			"SELECT pg_sleep(10)",
+			"SELECT * FROM users FOR UPDATE",
+		}
+
+		for _, query := range unsafeQueries {
+			values := url.Values{
+				"query": {query},
+			}
+			values.Set("csrf", admin.csrf)
+
+			body, c := admin.post("/management/query", values)
+
+			if c != 200 {
+				t.Fatalf("query %q returned status %d", query, c)
+			}
+
+			if !strings.Contains(body, "management-query") {
+				t.Fatalf("query %q did not return the query console page", query)
+			}
+
+			if !strings.Contains(body, query) {
+				t.Fatalf("query %q was not preserved in the response", query)
+			}
+		}
+	})
+
 	save := func(id string, v url.Values, want int) {
 		t.Helper()
 		var rev int64
@@ -232,4 +285,82 @@ func TestManagement(t *testing.T) {
 			t.Fatal("KPI CSV missing")
 		}
 	})
+}
+
+func TestValidateAdminQuery(t *testing.T) {
+	tests := []struct {
+		name  string
+		query string
+		valid bool
+	}{
+		{
+			name:  "simple select",
+			query: "SELECT 1",
+			valid: true,
+		},
+		{
+			name:  "select with columns and limit",
+			query: "SELECT id, name FROM users LIMIT 10",
+			valid: true,
+		},
+		{
+			name:  "select using CTE",
+			query: "WITH recent AS (SELECT 1 AS n) SELECT n FROM recent",
+			valid: true,
+		},
+		{
+			name:  "empty query",
+			query: "",
+			valid: false,
+		},
+		{
+			name:  "update statement",
+			query: "UPDATE users SET name='x'",
+			valid: false,
+		},
+		{
+			name:  "delete statement",
+			query: "DELETE FROM users",
+			valid: false,
+		},
+		{
+			name:  "multiple statements",
+			query: "SELECT 1; SELECT 2",
+			valid: false,
+		},
+		{
+			name:  "sleep function",
+			query: "SELECT pg_sleep(10)",
+			valid: false,
+		},
+		{
+			name:  "row locking",
+			query: "SELECT * FROM users FOR UPDATE",
+			valid: false,
+		},
+		{
+			name:  "SQL comment",
+			query: "SELECT 1 -- comment",
+			valid: false,
+		},
+		{
+			name:  "query exceeds maximum length",
+			query: "SELECT " + strings.Repeat("1", adminQueryMaxLength),
+			valid: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateAdminQuery(tt.query)
+
+			if tt.valid && err != nil {
+				t.Fatalf("expected query to be valid, got error: %v", err)
+			}
+
+			if !tt.valid && err == nil {
+				t.Fatal("expected query to be rejected")
+			}
+		})
+	}
 }

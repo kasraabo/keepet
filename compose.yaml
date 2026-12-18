@@ -7,6 +7,8 @@ services:
       POSTGRES_PASSWORD: keepet_local_only
       POSTGRES_DB: keepet
     volumes: ["db-data:/var/lib/postgresql/data"]
+    ports:
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keepet -d keepet"]
       interval: 3s
@@ -24,8 +26,10 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
     volumes: ["app-secrets:/var/lib/keepet"]
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:8081:8080"]
     depends_on:
       db:
         condition: service_healthy

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type ApplicationDocument struct{ ID, Filename, Label string }
@@ -13,10 +16,25 @@ func (a *App) applicationDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := a.page(r, "مدارک درخواست همکاری")
+	// var ap Application
+	// e := a.DB.QueryRow(r.Context(), "SELECT id,user_id,service,name,status FROM applications WHERE id=$1", r.PathValue("id")).Scan(&ap.ID, &ap.UserID, &ap.Service, &ap.Name, &ap.Status)
+	// if e != nil {
+	// 	a.fail(w, r, "درخواست پیدا نشد", 404)
+	// 	return
+	// }
 	var ap Application
-	e := a.DB.QueryRow(r.Context(), "SELECT id,user_id,service,name,status FROM applications WHERE id=$1", r.PathValue("id")).Scan(&ap.ID, &ap.UserID, &ap.Service, &ap.Name, &ap.Status)
-	if e != nil {
+	e := a.DB.QueryRow(
+		r.Context(),
+		"SELECT id,user_id,service,name,status FROM applications WHERE id=$1",
+		r.PathValue("id"),
+	).Scan(&ap.ID, &ap.UserID, &ap.Service, &ap.Name, &ap.Status)
+
+	if errors.Is(e, pgx.ErrNoRows) {
 		a.fail(w, r, "درخواست پیدا نشد", 404)
+		return
+	}
+	if e != nil {
+		a.fail(w, r, "اطلاعات درخواست بارگذاری نشد", 500)
 		return
 	}
 	if ap.UserID != p.User.ID && !contains([]string{"ops", "admin"}, p.User.Role) {
@@ -66,9 +84,29 @@ func (a *App) uploadApplicationDocument(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback(ctx)
+	// var owner, svc, status string
+	// e = tx.QueryRow(ctx, "SELECT user_id,service,status FROM applications WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&owner, &svc, &status)
+	// if e != nil || owner != sess(r).User.ID {
+	// 	a.fail(w, r, "به درخواست دسترسی ندارید", 403)
+	// 	return
+	// }
 	var owner, svc, status string
-	e = tx.QueryRow(ctx, "SELECT user_id,service,status FROM applications WHERE id=$1 FOR UPDATE", r.PathValue("id")).Scan(&owner, &svc, &status)
-	if e != nil || owner != sess(r).User.ID {
+
+	e = tx.QueryRow(
+		ctx,
+		"SELECT user_id,service,status FROM applications WHERE id=$1 FOR UPDATE",
+		r.PathValue("id"),
+	).Scan(&owner, &svc, &status)
+
+	if errors.Is(e, pgx.ErrNoRows) {
+		a.fail(w, r, "درخواست پیدا نشد", 404)
+		return
+	}
+	if e != nil {
+		a.fail(w, r, "اطلاعات درخواست بارگذاری نشد", 500)
+		return
+	}
+	if owner != sess(r).User.ID {
 		a.fail(w, r, "به درخواست دسترسی ندارید", 403)
 		return
 	}

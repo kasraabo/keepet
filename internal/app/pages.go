@@ -39,9 +39,23 @@ func (a *App) tickets(r *http.Request, user string) ([]Ticket, error) {
 func (a *App) support(w http.ResponseWriter, r *http.Request) {
 	p := a.page(r, "کنارتان هستیم")
 	p.Form = a.form(r.Context(), "ticket", nil)
-	p.FAQs, _ = a.records(r.Context(), "faq")
+	// p.FAQs, _ = a.records(r.Context(), "faq")
+	var err error
+	p.FAQs, err = a.records(r.Context(), "faq")
+	if err != nil {
+		a.fail(w, r, "سوالات متداول بارگذاری نشدند", 500)
+		return
+	}
+	// if p.User != nil {
+	// 	p.Tickets, _ = a.tickets(r, p.User.ID)
+	// }
 	if p.User != nil {
-		p.Tickets, _ = a.tickets(r, p.User.ID)
+		var err error
+		p.Tickets, err = a.tickets(r, p.User.ID)
+		if err != nil {
+			a.fail(w, r, "درخواست‌های پشتیبانی بارگذاری نشدند", 500)
+			return
+		}
 	}
 	a.render(w, r, "support", p)
 }
@@ -64,6 +78,10 @@ func (a *App) ticket(w http.ResponseWriter, r *http.Request) {
 	}
 	if subject == "" || len(body) < 5 {
 		a.fail(w, r, "موضوع و توضیح را کامل کنید", 400)
+		return
+	}
+	if len(subject) > 200 || len(body) > 10000 || len(email) > 254 {
+		a.fail(w, r, "طول موضوع، توضیح یا ایمیل بیش از حد مجاز است", 400)
 		return
 	}
 	tx, e := a.DB.Begin(r.Context())

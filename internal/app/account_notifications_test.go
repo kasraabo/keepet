@@ -75,7 +75,10 @@ func TestAccountNotifications(t *testing.T) {
 	if _, e = tx.Exec(ctx, `SELECT wallet_post('alert-owner','admin_bonus',0,50,0,'rollback-alert',NULL,NULL,'private')`); e != nil {
 		t.Fatal(e)
 	}
-	tx.Rollback(ctx)
+	// tx.Rollback(ctx)
+	if err := tx.Rollback(ctx); err != nil {
+    	t.Fatal("failed to roll back transaction:", err)
+	}
 	if count("wallet_entry") != 1 || scalar("SELECT cash FROM wallets WHERE user_id='alert-owner'") != 1000000 {
 		t.Fatal("rollback or balance changed")
 	}
@@ -95,8 +98,18 @@ func TestAccountNotifications(t *testing.T) {
 	}
 	post(admin, "/management/wallet/banks/"+bank, url.Values{"status": {"verified"}, "revision": {"1"}, "note": {"PRIVATE-BANK-REVIEW"}, "attest": {"on"}}, 200)
 	post(owner, "/wallet/withdrawals", url.Values{"amount": {"200000"}, "request_key": {token()}}, 200)
+	// var withdrawal string
+	// a.DB.QueryRow(ctx, "SELECT id FROM wallet_withdrawals WHERE user_id='alert-owner'").Scan(&withdrawal)
 	var withdrawal string
-	a.DB.QueryRow(ctx, "SELECT id FROM wallet_withdrawals WHERE user_id='alert-owner'").Scan(&withdrawal)
+
+	err := a.DB.QueryRow(
+    	ctx,
+    	"SELECT id FROM wallet_withdrawals WHERE user_id='alert-owner'",
+	).Scan(&withdrawal)
+
+	if err != nil {
+    	t.Fatal("failed to retrieve withdrawal ID:", err)
+	}
 	if count("withdrawal") != 1 || count("wallet_operations") != 4 {
 		t.Fatal("withdrawal recipients")
 	}

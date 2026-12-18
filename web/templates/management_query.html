@@ -1,0 +1,184 @@
+
+{{define "management-query"}}
+{{template "management-top" .}}
+
+<main class="management-body">
+    <div class="business-shell">
+
+        <aside class="business-nav">
+            <a class="business-brand" href="/management">
+                کیپت
+                <small>مدیریت کسب‌وکار</small>
+            </a>
+
+            <nav aria-label="منوی مدیریت">
+                <a href="/management">نمای کلی</a>
+                <a href="/management/catalog">خدمات، قیمت و پوشش</a>
+                <a href="/management/supply">زیرساخت‌ها و صفحات مرتبط</a>
+                <a href="/management/content">اطلاعات سایت و ورودی فارسی</a>
+                <a href="/management/triage">مناطق تحت پوشش تهران</a>
+                <a href="/management/customers">جست‌وجو و انتخاب متخصص</a>
+                <a href="/management/providers">مدیریت متخصصان</a>
+                <a href="/management/audit">پیگیری مراقبت</a>
+                <a href="/management/reports">آزمایشگاه و نتایج</a>
+                <a href="/management/query" aria-current="page">کنسول SQL</a>
+            </nav>
+
+            <p>مرکز مدیریت کیپت</p>
+        </aside>
+
+        <div class="business-main">
+
+            <div class="business-heading">
+                <div>
+                    <span class="muted">مرکز مدیریت کیپت</span>
+                    <h1>کنسول SQL</h1>
+                    <p class="muted">
+                        اجرای پرس‌وجوهای فقط‌خواندنی روی پایگاه داده کیپت
+                    </p>
+                </div>
+
+                <span class="badge">مدیر سیستم</span>
+            </div>
+
+            <section class="panel management-query-panel">
+
+                <div class="business-heading">
+                    <div>
+                        <h2>پرس‌وجوی پایگاه داده</h2>
+                        <p class="muted">
+                            فقط دستورات خواندنی مجاز هستند. پیش از اجرا، پرس‌وجو را بررسی کنید.
+                        </p>
+                    </div>
+                </div>
+
+                <form action="/management/query" method="post" class="business-form">
+                    {{template "csrf" .}}
+
+                    <label for="admin-query">
+                        دستور SQL
+                        <textarea
+                            id="admin-query"
+                            class="management-query-editor"
+                            name="query"
+                            rows="12"
+                            maxlength="16384"
+                            dir="ltr"
+                            spellcheck="false"
+                            required
+                        >{{.Business.Query}}</textarea>
+                    </label>
+
+                    <div class="management-query-actions">
+                        <button class="btn" type="submit">
+                            اجرای پرس‌وجو
+                        </button>
+                    </div>
+
+                    <p class="muted">
+                        حداکثر حجم: ۱۶ کیلوبایت
+                        · زمان اجرا: ۵ ثانیه
+                        · حداکثر نتایج: ۱۰۰۰ ردیف
+                        · فقط SELECT
+                    </p>
+                </form>
+
+            </section>
+
+            {{if .Business.QueryResult}}
+                {{with .Business.QueryResult}}
+
+                    {{if .Error}}
+                        <section class="panel management-query-panel">
+                            <div class="business-heading">
+                                <h2>خطا در اجرای پرس‌وجو</h2>
+                            </div>
+
+                            <div class="alert management-query-error" role="alert" dir="ltr">
+                                <span class="management-query-error-message">{{.Error}}</span>
+                            </div>
+                        </section>
+
+                    {{else}}
+
+                        <section class="panel management-query-panel">
+
+                            <div class="business-heading">
+                                <div>
+                                    <span class="muted">خروجی پایگاه داده</span>
+                                    <h2>نتایج پرس‌وجو</h2>
+                                </div>
+
+                                <span class="badge">
+                                    {{.Count}} ردیف
+                                </span>
+                            </div>
+
+                            <div class="management-query-actions">
+                                <form action="/management/query.csv" method="post">
+                                    {{template "csrf" $}}
+
+                                    <input
+                                        type="hidden"
+                                        name="query"
+                                        value="{{$.Business.Query}}"
+                                    >
+
+                                    <button
+                                        class="btn btn-outline btn-small"
+                                        type="submit"
+                                    >
+                                        خروجی CSV
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="management-query-results" dir="ltr">
+                                <div class="management-query-table-scroll">
+                                    <table class="management-query-table">
+                                        <thead>
+                                            <tr>
+                                                {{range .Columns}}
+                                                    <th scope="col">{{.Name}}</th>
+                                                {{end}}
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+                                            {{$result := .}}
+
+                                            {{range $row := $result.Rows}}
+                                                <tr>
+                                                    {{range $i, $column := $result.Columns}}
+                                                        <td>{{index $row $i}}</td>
+                                                    {{end}}
+                                                </tr>
+                                            {{else}}
+                                                <tr>
+                                                    <td colspan="{{len $result.Columns}}">
+                                                        No results found.
+                                                    </td>
+                                                </tr>
+                                            {{end}}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            {{if eq .Count 0}}
+                                <p class="muted">
+                                    نتیجه‌ای برای این پرس‌وجو پیدا نشد.
+                                </p>
+                            {{end}}
+
+                        </section>
+
+                    {{end}}
+
+                {{end}}
+            {{end}}
+
+        </div>
+    </div>
+</main>
+{{end}}
