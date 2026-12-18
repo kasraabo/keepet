@@ -61,11 +61,25 @@ type BusinessAudit struct {
 	Actor, Kind, Target, Before, After string
 	At                                 time.Time
 }
+
+type AdminQueryColumn struct {
+	Name string
+}
+
+type AdminQueryResult struct {
+	Columns []AdminQueryColumn
+	Rows    [][]string
+	Count   int
+	Error   string
+}
+
 type BusinessPage struct {
 	Integrations []IntegrationView
 	Report       *ManagementReport
 
 	Section, Search                                           string
+	Query                                                     string
+	QueryResult                                               *AdminQueryResult
 	Records                                                   []BusinessRecord
 	AllProviders                                              []Provider
 	Users                                                     []User

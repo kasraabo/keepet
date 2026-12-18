@@ -422,6 +422,11 @@ func (a *App) Handler() http.Handler {
 	m.HandleFunc("POST /support", a.ticket)
 	m.HandleFunc("GET /management", a.admin)
 	m.HandleFunc("GET /management/login", a.managementLogin)
+
+	m.HandleFunc("GET /management/query", a.adminQueryPage)
+	m.HandleFunc("POST /management/query", a.adminQueryRun)
+	m.HandleFunc("POST /management/query.csv", a.adminQueryCSV)
+
 	m.HandleFunc("GET /management/operations", func(w http.ResponseWriter, r *http.Request) {
 		if a.auth(w, r, "admin") {
 			a.ops(w, r)
